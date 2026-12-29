@@ -13,6 +13,7 @@ import {openRepository} from '../scan/sources.mjs';
 import {Index, toMermaid} from '../tree.mjs';
 import {arcsOf, pointAt} from '../view/arcs.mjs';
 import {pack, unpack} from '../view/pack.mjs';
+import {spread} from '../view/spread.mjs';
 
 const SOUND = {
   'src/assemble.mjs': `const page = (read, take) => take(read('frame.html').replace('FILES', () => ['chat.js', 'list/rows.js', 'list/styles.js', 'extensions/api.js'].map(read).join('\\n')), read('desktop.html'));
@@ -122,4 +123,27 @@ test('the arches of a selection never share a path', () => {
   for (const [i, one] of middles.entries()) for (const other of middles.slice(i + 1)) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 8);
   const ends = arcs.flatMap(({start, end}) => [start, end]);
   for (const [i, one] of ends.entries()) for (const other of ends.slice(i + 1)) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 5);
+});
+
+test('the force field parts all blocks and keeps their order', () => {
+  const place = (id, x, y, width = 100, height = 40, inner) => ({node: {id}, x, y, width, height, inner});
+  const inner = {width: 248, height: 100, direction: 'DOWN', routes: [], places: [place('d1', 16, 44), place('d2', 132, 44)]};
+  const base = {width: 420, height: 292, direction: 'DOWN', routes: [], places: [place('a', 100, 44), place('b', 40, 120), place('c', 156, 120), place('d', 16, 176, 248, 100, inner), place('e', 280, 176)]};
+  assert.equal(spread(base, 0), base);
+  const check = ({places, width, height}, radius) => {
+    for (const [i, one] of places.entries()) {
+      assert.ok(one.x >= 0 && one.y >= 0 && one.x + one.width <= width && one.y + one.height <= height, one.node.id + ' is in its owner');
+      for (const other of places.slice(i + 1)) {
+        const across = Math.max(one.x, other.x) - Math.min(one.x + one.width, other.x + other.width), down = Math.max(one.y, other.y) - Math.min(one.y + one.height, other.y + other.height);
+        assert.ok(Math.max(across, down) >= radius * 2, `${one.node.id} and ${other.node.id} are ${radius * 2} apart`);
+      }
+    }
+  };
+  for (const radius of [10, 80, 160]) {
+    const wide = spread(base, radius), [a, b, c, d, e] = wide.places;
+    check(wide, radius);
+    check(d.inner, radius);
+    assert.ok(d.width >= d.inner.width && d.height >= d.inner.height);
+    assert.ok(a.y < b.y && b.y === c.y && b.x < c.x && c.y < d.y && d.x < e.x);
+  }
 });

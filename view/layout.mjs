@@ -40,7 +40,7 @@ export class Layout {
 
   constructor(engine) { this.#engine = engine; }
 
-  /** Returns {width, height, places: [{node, x, y, width, height, inner?}], routes: [{from, to, links}]}. */
+  /** Returns {width, height, direction, places: [{node, x, y, width, height, inner?}], routes: [{from, to, links}]}. */
   async of(view, id) {
     const placed = await Promise.all(view.childrenOf(id).map(async node => {
       const inner = view.isOpen(node.id) ? await this.of(view, node.id) : undefined;
@@ -49,8 +49,8 @@ export class Layout {
     }));
     const key = [id, view.version, ...placed.map(({node, width, height}) => `${node.id}:${width}:${height}`)].join('|');
     if (!this.#known.has(key)) this.#known.set(key, await this.#place(placed, view.index.between(id, view.isWanted)));
-    const {width, height, positions, routes} = this.#known.get(key);
-    return {width, height, routes, places: placed.map(place => ({...place, ...positions.get(place.node.id)}))};
+    const {width, height, direction, positions, routes} = this.#known.get(key);
+    return {width, height, direction, routes, places: placed.map(place => ({...place, ...positions.get(place.node.id)}))};
   }
 
   /** Tries both directions and takes the one that shows larger on the screen. */
@@ -67,7 +67,7 @@ export class Layout {
       edges: pairs.map(({from, to}, i) => ({id: 'e' + i, sources: [from], targets: [to]}))
     });
     return {
-      width: result.width, height: result.height, positions: new Map(result.children.map(({id, x, y}) => [id, {x, y}])), routes: pairs
+      direction, width: result.width, height: result.height, positions: new Map(result.children.map(({id, x, y}) => [id, {x, y}])), routes: pairs
     };
   }
 

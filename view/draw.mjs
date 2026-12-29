@@ -6,7 +6,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const NEAREST = 3, FARTHEST = .01, FIT_NEAREST = 1.1, DRAG_FROM = 4, GLIDE_MS = 180, MARGIN = 32;
 /** Below this many pixels nobody can read a name in its node. */
 const READABLE = 7.5, FAR_FONT = 12;
-/** The name of a closed node can be so much wider than the node on the screen. */
+/** The name of a closed node can be so much wider than the node on the screen. A wider one must not cover another node. */
 const WIDER = 2.6;
 
 function make(name, attributes = {}, ...children) {
@@ -35,6 +35,8 @@ export class Canvas {
   /** The nodes on the screen: {node, x, y, width, height, isOpen, element}. */
   boxes = new Map();
   camera = {x: 0, y: 0, k: 1};
+  /** The camera shows the whole graph, and the user did not move it since. */
+  isWhole = false;
   #svg; #world; #links; #far; #glide; #actions;
 
   /** actions: {select(id), toggle(id), selectPair(from, to), clear()}. */
@@ -117,6 +119,7 @@ export class Canvas {
     const left = Math.min(...all.map(box => box.x)), top = Math.min(...all.map(box => box.y));
     const width = Math.max(...all.map(box => box.x + box.width)) - left, height = Math.max(...all.map(box => box.y + box.height)) - top;
     const k = Math.max(FARTHEST, Math.min(nearest, (clientWidth - MARGIN * 2) / width, (clientHeight - MARGIN * 2) / height));
+    this.isWhole = !boxes.length;
     this.#moveTo({k, x: (clientWidth - width * k) / 2 - left * k, y: (clientHeight - height * k) / 2 - top * k}, isInstant);
   }
 
@@ -133,15 +136,27 @@ export class Canvas {
     const before = this.boxes.get(id), {k} = this.camera;
     change();
     const after = this.boxes.get(id);
-    if (before && after) this.#set({k, x: this.camera.x + (before.x - after.x) * k, y: this.camera.y + (before.y - after.y) * k});
+    if (before && after) this.#hold({k, x: this.camera.x + (before.x - after.x) * k, y: this.camera.y + (before.y - after.y) * k});
   }
 
   zoom(factor, x = this.#svg.clientWidth / 2, y = this.#svg.clientHeight / 2) {
     const {camera} = this, k = Math.min(NEAREST, Math.max(FARTHEST, camera.k * factor)), ratio = k / camera.k;
-    this.#set({k, x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio});
+    this.#hold({k, x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio});
   }
 
-  move(x, y) { this.#set({...this.camera, x: this.camera.x + x, y: this.camera.y + y}); }
+  move(x, y) { this.#hold({...this.camera, x: this.camera.x + x, y: this.camera.y + y}); }
+
+  /** The closed node nearest to the middle of the screen. */
+  middle() {
+    const {x, y, k} = this.camera, left = (this.#svg.clientWidth / 2 - x) / k, top = (this.#svg.clientHeight / 2 - y) / k;
+    const far = ({x, y, width, height}) => Math.hypot(x + width / 2 - left, y + height / 2 - top);
+    return [...this.boxes.values()].filter(({isOpen}) => !isOpen).reduce((best, box) => !best || far(box) < far(best) ? box : best, undefined)?.node.id;
+  }
+
+  #hold(camera) {
+    this.isWhole = false;
+    this.#set(camera);
+  }
 
   #set(camera) {
     cancelAnimationFrame(this.#glide);
@@ -175,14 +190,17 @@ export class Canvas {
    */
   #paintFarNames() {
     const {x, y, k} = this.camera, {clientWidth, clientHeight} = this.#svg, taken = [], names = [];
-    const all = 13 * k < READABLE ? [...this.boxes.values()].filter(({node: {kind, parent}}) => kind === 'part' || kind === 'folder' || !parent.includes('/')) : [];
+    const all = 12 * k < READABLE ? [...this.boxes.values()].filter(({node: {kind, parent}}) => kind === 'part' || kind === 'folder' || !parent.includes('/')) : [];
+    const seen = all.filter(({isOpen}) => !isOpen).map(box => ({id: box.node.id, left: box.x * k + x, top: box.y * k + y, width: box.width * k, height: box.height * k}));
+    const meets = ({left, top, width, height}, other) => left < other.left + other.width && other.left < left + width && top < other.top + other.height && other.top < top + height;
     for (const {node, isOpen, ...box} of [...all.filter(({isOpen}) => isOpen), ...all.filter(({isOpen}) => !isOpen)]) {
       const font = isOpen ? FAR_FONT : FAR_FONT - 2, width = widthOf(node.name, font, 600) + 8, height = font + 5, seenWidth = box.width * k, seenHeight = box.height * k;
-      if (width > seenWidth * (isOpen ? 1 : WIDER) || (isOpen && height > seenHeight)) continue;
+      if (isOpen && (width > seenWidth || height > seenHeight)) continue;
       const left = box.x * k + x + (isOpen ? 3 : (seenWidth - width) / 2), top = box.y * k + y + (isOpen ? 3 : (seenHeight - height) / 2);
       if (left > clientWidth || top > clientHeight || left + width < 0 || top + height < 0) continue;
-      if (taken.some(other => left < other.left + other.width && other.left < left + width && top < other.top + other.height && other.top < top + height)) continue;
-      taken.push({left, top, width, height});
+      const place = {left, top, width, height};
+      if (taken.some(other => meets(place, other)) || (!isOpen && width > seenWidth * WIDER && seen.some(other => other.id !== node.id && meets(place, other)))) continue;
+      taken.push(place);
       names.push(make('g', {class: isOpen ? node.kind : 'closed', transform: `translate(${left} ${top})`}, make('rect', {width, height, rx: 4}), make('text', {x: 4, y: font + .5, 'font-size': font}, node.name)));
     }
     this.#far.replaceChildren(...names);

@@ -4,7 +4,7 @@ import {pack} from './pack.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 /** In this order, because the scripts become one. */
-const SCRIPTS = ['../tree.mjs', 'pack.mjs', '../agents.mjs', 'state.mjs', 'layout.mjs', 'arcs.mjs', 'draw.mjs', 'panel.mjs', 'main.mjs'];
+const SCRIPTS = ['../tree.mjs', 'pack.mjs', '../agents.mjs', 'state.mjs', 'layout.mjs', 'spread.mjs', 'arcs.mjs', 'draw.mjs', 'panel.mjs', 'main.mjs'];
 
 /** A script of its own scope: it gives its exports to the scripts after it. */
 function wrap(path) {

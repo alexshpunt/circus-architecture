@@ -31,6 +31,7 @@ button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent)
 select option { background: var(--raised); }
 footer .zoom { display: inline-flex; }
 footer .zoom button { width: var(--row); padding: 0; justify-content: center; }
+#radius { width: 140px; height: var(--row); margin: 0 0 0 6px; accent-color: var(--accent); cursor: pointer; }
 #status { min-width: 0; color: var(--text); }
 #again { background: var(--accent-soft); color: var(--accent); }
 #commits { flex: 1; min-width: 200px; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
