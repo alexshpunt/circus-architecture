@@ -13,6 +13,12 @@ node cli.mjs serve
 
 If you run a command inside a checkout of the app, such as a worktree, it reads this checkout. Each checkout has its own map.
 
+## In Circus
+
+This folder is also an extension of Circus. Add its path to `packages` in `~/.pi/agent/settings.json`. Then a chat in a folder with the name `architecture` or `circus-architecture` has the view **Architecture** in the side panel. It shows the same page, and you can comment and draw on it for the agent.
+
+Circus starts the server when the tab opens, and ends it soon after the last tab closes. The server takes port 41786, or any free port if another program has that one. The page has the theme that Circus has when the tab opens. It shows only in the Windows app.
+
 ## The page
 
 - **Move**: drag the background and turn the wheel. The key `0` shows everything. **Force field** pushes the blocks apart, so that you can follow single lines.
@@ -65,7 +71,7 @@ The tool runs only the assembly of the page and reads all other code, so it does
 
 ## Work on it
 
-`npm test` runs the tests on a small app with one planted fault of each kind. The parts of Circus are in [model.mjs](model.mjs), the readers of the languages in [scan](scan), and the page in [view](view). A push to `main` runs the tests and reads the current app.
+`npm test` runs the tests on a small app with one planted fault of each kind. The parts of Circus are in [model.mjs](model.mjs), the readers of the languages in [scan](scan), the page in [view](view), and the extension of Circus in [circus](circus). [checks/circus.cjs](checks/circus.cjs) runs the extension in the real Circus: start it in a checkout of circus-app on [a machine for the checks](https://github.com/alexshpunt/circus-app/blob/develop/docs/development.md#checks). A push to `main` runs the tests and reads the current app.
 
 ## Licence
 

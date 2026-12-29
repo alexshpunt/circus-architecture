@@ -4,6 +4,18 @@
   "type": "module",
   "description": "Shows the real architecture of Circus, read out of its code",
   "license": "Apache-2.0",
+  "circus": {
+    "name": "architecture",
+    "title": "Architecture",
+    "extensions": ["./circus/tab.js"],
+    "window": "./circus/window.js",
+    "servers": {
+      "graph": "./circus/server.mjs"
+    }
+  },
+  "pi": {
+    "extensions": []
+  },
   "engines": {
     "node": ">=22.15"
   },

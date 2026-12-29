@@ -185,7 +185,12 @@ function setTheme(theme) {
   $('theme').value = theme;
   remember('theme', theme);
 }
-setTheme(THEMES.find(theme => theme === recall('theme')) ?? THEMES[0]);
+// In Circus the page has the theme of Circus.
+const given = new URLSearchParams(location.search).get('theme');
+if (THEMES.includes(given)) {
+  document.documentElement.style.colorScheme = given;
+  $('theme').parentElement.hidden = true;
+} else setTheme(THEMES.find(theme => theme === recall('theme')) ?? THEMES[0]);
 
 // Search
 

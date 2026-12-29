@@ -28,6 +28,11 @@ async function build() {
   console.log(['architecture.html', 'architecture.json', 'map/README.md'].map(name => relative(process.cwd(), join(findPlaces().map, name))).join('\n'));
 }
 
+async function serve() {
+  const port = await (await import('./serve.mjs')).serve(Number(values.port ?? 41786));
+  console.log(`http://localhost:${port}/ shows ${findPlaces().app}`);
+}
+
 async function show(names) {
   const index = new Index(await readArchitecture());
   for (const name of names) {
@@ -77,7 +82,7 @@ async function check({since, github}) {
 
 const {values, positionals: [command, ...names]} = parseArgs({allowPositionals: true, options: {since: {type: 'string'}, github: {type: 'boolean'}, port: {type: 'string'}, help: {type: 'boolean', short: 'h'}}});
 const COMMANDS = {
-  build, map: () => map(names), check: () => check(values), serve: async () => (await import('./serve.mjs')).serve(Number(values.port ?? 41786)),
+  build, map: () => map(names), check: () => check(values), serve,
   show: () => names.length ? show(names) : console.log(HELP)
 };
 if (COMMANDS[command] && !values.help) await COMMANDS[command](); else {
