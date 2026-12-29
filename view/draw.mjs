@@ -24,7 +24,12 @@ function cut(text, font, weight, width) {
 }
 
 const round = ({x, y}) => x.toFixed(1) + ' ' + y.toFixed(1);
-const pathOf = points => 'M' + points.map(round).join('L');
+const pathOf = ({start, control, end}) => `M${round(start)}Q${round(control)} ${round(end)}`;
+
+function lineOf(kind, arc, title) {
+  const d = pathOf(arc);
+  return make('g', {class: kind, 'data-from': arc.from, 'data-to': arc.to}, make('path', {class: 'touch', d}), make('path', {class: 'line', d}), make('title', {}, title));
+}
 
 export class Canvas {
   /** The nodes on the screen: {node, x, y, width, height, isOpen, element}. */
@@ -53,12 +58,12 @@ export class Canvas {
     this.#paint();
   }
 
-  #content(view, {places, routes}, left, top) {
-    const lines = routes.map(({from, to, links, points}) => {
-      const count = links.reduce((sum, link) => sum + link.count, 0), d = pathOf(points);
-      const line = make('g', {class: 'link', 'data-from': from, 'data-to': to}, make('path', {class: 'touch', d}), make('path', {class: 'line', d}));
-      line.append(make('title', {}, `${view.index.node(from).name} → ${view.index.node(to).name}: ${count} ${count === 1 ? 'use' : 'uses'}`));
-      return line;
+  #content(view, {places, routes, width, height}, left, top) {
+    const blocks = new Map(places.map(place => [place.node.id, place]));
+    const lines = arcsOf(routes, blocks, {width, height}).map(arc => {
+      const {from, to, links} = arc;
+      const count = links.reduce((sum, link) => sum + link.count, 0);
+      return lineOf('link', arc, `${view.index.node(from).name} → ${view.index.node(to).name}: ${count} ${count === 1 ? 'use' : 'uses'}`);
     });
     return [...lines, ...places.map(place => {
       const {node, x, y, width, height, inner} = place, element = this.#node(view, place);
@@ -92,11 +97,10 @@ export class Canvas {
       element.classList.toggle('lit', Boolean(lit?.has(id)));
       element.classList.toggle('chosen', id === chosen);
     }
+    const drawn = new Set(arrows.map(({from, to}) => from + '|' + to));
+    for (const line of this.#world.querySelectorAll('.link')) line.classList.toggle('replaced', drawn.has(line.dataset.from + '|' + line.dataset.to));
     const arcs = arcsOf(arrows, this.boxes), crossed = new Set(arcs.flatMap(({crosses}) => crosses));
-    this.#links.replaceChildren(...arcs.map(({from, to, way, start, control, end}) => {
-      const d = `M${round(start)}Q${round(control)} ${round(end)}`, name = id => this.boxes.get(id).node.name;
-      return make('g', {class: 'arc ' + way, 'data-from': from, 'data-to': to}, make('path', {class: 'touch', d}), make('path', {class: 'line', d}), make('title', {}, `${name(from)} → ${name(to)}`));
-    }), ...[...crossed].map(id => {
+    this.#links.replaceChildren(...arcs.map(arc => lineOf('arc ' + arc.way, arc, [arc.from, arc.to].map(id => this.boxes.get(id).node.name).join(' → '))), ...[...crossed].map(id => {
       // A line cannot go around each block. The names of the others then stand over it.
       const {x, y, element} = this.boxes.get(id), texts = [...element.querySelectorAll(':scope > :is(.name, .note)')].map(text => text.cloneNode(true));
       return make('g', {class: 'over ' + element.getAttribute('class'), transform: `translate(${x} ${y})`}, ...texts);

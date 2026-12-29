@@ -1,8 +1,8 @@
-// Curves for the links of the selection. Each one is an arch that bows to the left of its own direction, so the two directions between
+// Curves for the links. Each one is an arch that bows to the left of its own direction, so the two directions between
 // two blocks never share a path. All ends on one side of a block keep a distance from each other.
-const SPACE = 12, CORNER = 10, INSET = 40, STEPS = 16, NEAR = 4;
+const SPACE = 12, CORNER = 10, INSET = 40, STEPS = 16, NEAR = 4, OUTSIDE = 5;
 /** How far an arch bows, as a part of its length. It takes a flatter or a wider one only to go around other blocks. */
-const BOWS = [1, .6, 1.4, 1.9, 2.6], BOW = .2, MORE_BOW = .12, MORE_AT = 1500;
+const BOWS = [1, .6, .3, 1.4, 1.9, 2.6], BOW = .2, MORE_BOW = .12, MORE_AT = 1500;
 
 const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
 
@@ -53,6 +53,14 @@ function crossed(curve, blocks, ends) {
   return [...hit].filter(id => !ends.includes(id));
 }
 
+function leaves(curve, {width, height}) {
+  for (let i = 1; i < STEPS; i++) {
+    const {x, y} = pointAt(curve, i / STEPS);
+    if (x < NEAR || y < NEAR || x > width - NEAR || y > height - NEAR) return true;
+  }
+  return false;
+}
+
 /** Moves the ends on one side of a box apart, and keeps their order. */
 function spread(exits, length) {
   if (exits.length < 2) return;
@@ -69,16 +77,17 @@ function spread(exits, length) {
 
 /**
  * arrows: [{from, to}] with IDs. boxes: Map of ID to {x, y, width, height, isOpen}.
+ * area: {width, height} of the block that holds them all, if the curves must stay in it.
  * Returns the arrows that have both boxes, with {start, control, end} of a quadratic curve and the IDs of the closed boxes that it crosses.
  */
-export function arcsOf(arrows, boxes) {
+export function arcsOf(arrows, boxes, area) {
   const all = new Map([...boxes].map(([id, {x, y, width, height, isOpen}]) => [id, {id, x, y, width, height, isOpen}])), blocks = [...all.values()].filter(({isOpen}) => !isOpen);
   const shown = arrows.filter(({from, to}) => all.has(from) && all.has(to)), keys = new Set(shown.map(({from, to}) => from + '|' + to));
   const arcs = shown.map(arrow => {
     const from = all.get(arrow.from), to = all.get(arrow.to), ends = [arrow.from, arrow.to], isAlone = !keys.has(arrow.to + '|' + arrow.from);
     let best, least = Infinity;
     for (const bow of BOWS.flatMap(size => isAlone ? [size, -size] : [size])) {
-      const curve = bend(from, to, bow), cost = crossed(curve, blocks, ends).length + Math.abs(Math.abs(bow) - 1) / 4 + (bow < 0 ? .1 : 0);
+      const curve = bend(from, to, bow), cost = crossed(curve, blocks, ends).length + Math.abs(Math.abs(bow) - 1) / 4 + (bow < 0 ? .1 : 0) + (area && leaves(curve, area) ? OUTSIDE : 0);
       if (cost < least) [best, least] = [curve, cost];
     }
     return {...arrow, ...best};

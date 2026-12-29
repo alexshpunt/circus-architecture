@@ -40,7 +40,7 @@ export class Layout {
 
   constructor(engine) { this.#engine = engine; }
 
-  /** Returns {width, height, places: [{node, x, y, width, height, inner?}], routes: [{from, to, links, points}]}. */
+  /** Returns {width, height, places: [{node, x, y, width, height, inner?}], routes: [{from, to, links}]}. */
   async of(view, id) {
     const placed = await Promise.all(view.childrenOf(id).map(async node => {
       const inner = view.isOpen(node.id) ? await this.of(view, node.id) : undefined;
@@ -67,8 +67,7 @@ export class Layout {
       edges: pairs.map(({from, to}, i) => ({id: 'e' + i, sources: [from], targets: [to]}))
     });
     return {
-      width: result.width, height: result.height, positions: new Map(result.children.map(({id, x, y}) => [id, {x, y}])),
-      routes: result.edges.map(({sections}, i) => ({...pairs[i], points: sections.flatMap(({startPoint, bendPoints = [], endPoint}) => [startPoint, ...bendPoints, endPoint])}))
+      width: result.width, height: result.height, positions: new Map(result.children.map(({id, x, y}) => [id, {x, y}])), routes: pairs
     };
   }
 
