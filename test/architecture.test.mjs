@@ -56,6 +56,14 @@ test('a sound app has no fault, and the model has its imports, its shared names 
   assert.ok(links.some(link => /^app\/src\/chat\.js\S* import app\/src\/list\/styles\.js/.test(link)));
 });
 
+test('a stand-in of the app keeps the names of the file that it replaces', async () => {
+  const model = await read({
+    'src/app/stand-ins.mjs': "export const standIns = {'list/rows.js': 'function drawRows() {}'};\n",
+    'src/assemble.mjs': "import {standIns} from './app/stand-ins.mjs';\n" + SOUND['src/assemble.mjs'].replace('assembleApp = page', 'assembleApp = (read, take) => page(file => standIns[file] ?? read(file), take)')
+  });
+  assert.deepEqual(model.links.filter(({from, names}) => from === 'app/src/chat.js#start' && names.includes('drawRows')).map(({to}) => to), ['app/src/list/rows.js#drawRows']);
+});
+
 const PLANTED = {
   'a name that nothing declares': [{'src/list/rows.js': 'function drawRows() { return forgotten(); }\n'}, 'undeclared app/src/list/rows.js'],
   'an import of a file that is not there': [{'src/list/styles.js': "require('list/nothing');\n"}, 'missing app/src/list/styles.js'],

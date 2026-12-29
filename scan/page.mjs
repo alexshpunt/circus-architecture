@@ -7,6 +7,7 @@ import {parseScript, readDeclarations, readNames} from './script.mjs';
 const SOURCES = 'src/', MODULES = SOURCES + 'editor/vendor/modules.json';
 const SIGN = /"@@(start|end) ([^"@]*)@@";/g;
 const sign = (side, path) => `"@@${side} ${path}@@";`;
+const signed = (path, text) => sign('start', path) + '\n' + text + '\n' + sign('end', path) + '\n';
 const isVendor = path => path.includes('/vendor/');
 
 /** The path of a file that the assembly asks for, such as 'editor/vendor/../quote.js'. */
@@ -33,7 +34,7 @@ function readerOf(repository, used, absent) {
     used.add(path);
     // The files of the built-in extensions are texts in the page and not a part of its script.
     if (!path.endsWith('.js') || path.startsWith(SOURCES + 'built-in/')) return text;
-    return sign('start', path) + '\n' + text + '\n' + sign('end', path) + '\n';
+    return signed(path, text);
   };
 }
 
@@ -62,6 +63,24 @@ function readDocument(html, host) {
 }
 
 /**
+ * Runs the assembly of the app with signs around its stand-ins that are texts. The assembly takes them from
+ * app/stand-ins.mjs and does not ask the reader, so their names would belong to the file around them.
+ */
+async function withStandIns(repository, run) {
+  const path = SOURCES + 'app/stand-ins.mjs';
+  if (!repository.has(path)) return run();
+  const {standIns} = await import(pathToFileURL(join(repository.root, path))), before = {...standIns};
+  for (const [file, text] of Object.entries(before)) {
+    if (typeof text === 'string' && file.endsWith('.js') && !file.startsWith('built-in/')) standIns[file] = signed(SOURCES + file, text);
+  }
+  try {
+    return run();
+  } finally {
+    Object.assign(standIns, before);
+  }
+}
+
+/**
  * Returns {app, prototype}: {used, absent, documents} for each of the two pages. used: the files in it. absent: files that it names and that are not there. documents: the two
  * scripts, the window and the desktop around it.
  */
@@ -77,7 +96,7 @@ export async function readPages(repository) {
   };
   const example = JSON.parse(repository.read(SOURCES + 'example.json'));
   return {
-    app: page((read, take) => assembleApp(read, take)),
+    app: await withStandIns(repository, () => page((read, take) => assembleApp(read, take))),
     prototype: page((read, take) => assemble(read, example, 'demo', take))
   };
 }

@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {createMap} from '../graph.mjs';
+import {createMap, joinUses} from '../graph.mjs';
 import * as kit from '../kit/index.mjs';
 import {KINDS} from '../model.mjs';
 
-const {circles, inside, move, path, reach, split, without} = kit;
+const {circles, cuts, inside, move, path, reach, split, without} = kit;
 
 const folder = (id, parent) => ({id, kind: 'folder', name: id.split('/').at(-2), parent});
 const file = (path, parent, more) => ({id: 'app/' + path, kind: 'file', name: path.split('/').at(-1), parent, path, lines: 1, ...more});
@@ -79,6 +79,26 @@ test('a variant is a new graph, and the old one stays', () => {
   assert.deepEqual(split(g, '(files)').nodes, ['app/src/icons.js', 'app/src/main.js', LIST, SHOP]);
   assert.throws(() => without(g, 'lists'), /Nothing has the address "lists"/);
   assert.deepEqual(g, before);
+});
+
+test('without takes single uses out of a link', () => {
+  const g = map.graph('interface');
+  assert.deepEqual(pairsOf(without(g, {from: 'main.js#start', to: 'list'})), [`${LIST} ${FILES}`, `${SHOP} ${LIST}`]);
+  assert.deepEqual(pairsOf(without(g, {from: 'rows.js', to: 'icons.js'})), [`${FILES} ${LIST}`, `${SHOP} ${LIST}`]);
+  assert.equal(without(g, {from: 'rows.js', to: 'main.js'}).links.length, 3);
+  assert.throws(() => without(g, {from: 'main.js#begin', to: 'list'}), /Nothing has the address "main.js#begin"/);
+});
+
+test('cuts finds the cheapest links that open the largest circle, and keeps those without a price', () => {
+  const use = (user, used, to = used) => ({user, used, from: user, to, count: 1});
+  // a → b → c → a, and b → a. The link a → b needs three names. Without both links of b, which need two, there is no circle.
+  const g = joinUses({a: 'a', b: 'b', c: 'c', d: 'd'}, [use('a', 'b', 'b#1'), use('a', 'b', 'b#2'), use('a', 'b', 'b#3'), use('b', 'c'), use('c', 'a'), use('b', 'a'), use('c', 'd')]);
+  const pairs = found => found.links.map(({from, to}) => from + to).sort();
+  const [best, ...others] = cuts(g);
+  assert.deepEqual([pairs(best), best.cost, best.left], [['ba', 'bc'], 2, 0]);
+  assert.ok(others.some(cut => pairs(cut).join() === 'ab' && cut.cost === 3 && cut.left === 0));
+  assert.deepEqual(cuts(g, {cost: ({from}) => from === 'b' ? Infinity : 1}).map(pairs), [['ab'], ['ca']]);
+  assert.deepEqual(cuts(without(g, 'a')), []);
 });
 
 test('the skill has a row for each tool, and no row for a tool that is gone', () => {

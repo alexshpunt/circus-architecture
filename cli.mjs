@@ -73,12 +73,12 @@ async function check({since, github}) {
   if (bad && !github) process.exitCode = 1;
 }
 
-const {values, positionals: [command, ...names]} = parseArgs({allowPositionals: true, options: {since: {type: 'string'}, github: {type: 'boolean'}, port: {type: 'string'}}});
+const {values, positionals: [command, ...names]} = parseArgs({allowPositionals: true, options: {since: {type: 'string'}, github: {type: 'boolean'}, port: {type: 'string'}, help: {type: 'boolean', short: 'h'}}});
 const COMMANDS = {
   build, map: () => map(names), check: () => check(values), serve: async () => (await import('./serve.mjs')).serve(Number(values.port ?? 41786)),
   show: () => names.length ? show(names) : console.log(HELP)
 };
-if (COMMANDS[command]) await COMMANDS[command](); else {
+if (COMMANDS[command] && !values.help) await COMMANDS[command](); else {
   console.log(HELP);
-  process.exitCode = command ? 1 : 0;
+  process.exitCode = command && !values.help ? 1 : 0;
 }
