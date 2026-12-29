@@ -23,6 +23,7 @@ export function pack({repositories, kinds, nodes, links, faults, rules}) {
       if (!isInFile(node)) return [words.numberOf(kind), words.numberOf(name), at.get(parent) ?? -1, {id, ...rest}];
       return [words.numberOf(kind), words.numberOf(name), at.get(parent), line, end, ...derivedId(owner, name) === id ? [] : [id]];
     }),
+    // calls and changes are for scripts and not for the page.
     links: links.map(({from, to, kind, names, count, line}) => [at.get(from), at.get(to), kindNames.indexOf(kind), count, line ?? 0, ...names.map(words.numberOf)])
   };
 }

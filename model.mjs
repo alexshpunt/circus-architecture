@@ -2,11 +2,15 @@
 // declarations with the links between them.
 import {Index, fileOf} from './tree.mjs';
 
-/** The kinds of links. isCode: a change of the target can break the source at once, in the same program. */
+/**
+ * The kinds of links. isCode: a change of the target can break the source at once, in the same program. isExtra: the page hides
+ * these links until the user asks for them, because they are many.
+ */
 export const KINDS = {
   import: {title: 'Import', isCode: true, about: 'require, import or use of a name from another file'},
   shared: {title: 'Shared script', isCode: true, about: 'A name of another file without an import, because the page joins both files into one script'},
   call: {title: 'Extension call', isCode: true, about: 'A call of the interface circus by an extension'},
+  passed: {title: 'Passed on', isExtra: true, about: 'A call of a function that somebody hands to the file, or a use of a list with functions. The file does not name the other one'},
   message: {title: 'Message', about: 'A message or a request to another program, by its name'},
   command: {title: 'Command', about: 'A command of hc'},
   file: {title: 'File name', about: 'Names, reads or starts the file'},
@@ -81,9 +85,9 @@ export function createModel(graph, repositories) {
   const app = repositories.find(({id}) => id === 'app');
   const watcher = new Set(app.read('windows/watcher-files.txt').split('\n').filter(Boolean));
   const nodes = buildTree(graph, watcher);
-  for (const {id, file, name, path, kind, line, end} of graph.declarations.values()) {
+  for (const {id, file, name, path, kind, line, end, isChanged} of graph.declarations.values()) {
     const owner = file + '#' + path.split('.').slice(0, -1).join('.');
-    nodes.set(id, {id, kind, name, parent: graph.declarations.has(owner) ? owner : file, line, end});
+    nodes.set(id, {id, kind, name, parent: graph.declarations.has(owner) ? owner : file, line, end, ...isChanged && {isChanged}});
   }
   return {
     repositories: repositories.map(({id, commit, behind, edited}) => ({id, ...commit, behind, edited})),

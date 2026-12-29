@@ -18,6 +18,7 @@ If you run a command inside a checkout of the app, such as a worktree, it reads 
 - **Move**: drag the background and turn the wheel. The key `0` shows everything. **Force field** pushes the blocks apart, so that you can follow single lines.
 - **Open**: press the chevron of a block, or press the block two times. **Open to** opens all blocks to one level.
 - **Select** a block to see what it uses and what uses it, or a line to see its single links. Each link is an arch of its own. For a selected block, solid blue shows what it uses and dashed purple shows what uses it. **Only neighbours** hides all other blocks.
+- **Links** chooses the kinds of links. **Passed on** is off at the start: it shows which function or shared list a file gets from another one as a parameter, such as a service that an extension uses through `circus`.
 - **Checks** lists the faults. Press one to see it in the graph.
 - **Copy for an agent** copies the blocks on the screen as a Mermaid diagram.
 
@@ -58,6 +59,7 @@ circus-app runs `check --since` in its CI and only warns: new faults are annotat
 The tool runs only the assembly of the page and reads all other code, so it does not see these links:
 
 - a method that Rust or C# calls through a value, because it does not know the types
+- a function that a file gets as a parameter, outside the page and the extensions. Inside them, it shows each function that the parameter can ever have
 - a name that the code puts together while it runs
 - the inside of shell and Python scripts: it sees only the files that they name
 

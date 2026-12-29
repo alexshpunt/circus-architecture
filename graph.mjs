@@ -25,6 +25,8 @@ export function createMap(model) {
   const find = address => index.node(onlyOne(findNodes(index, address).map(({id}) => id), address, ids()));
   return {
     model,
+    /** The tree of the nodes, see tree.mjs. */
+    index,
     /** The node at a path, an ID or the end of either. An error lists the possible addresses. */
     find,
     /**
@@ -46,10 +48,10 @@ function createGraph(index, owner, {by = 'child', kinds, tests = false} = {}) {
   const inside = isFile ? index.children(owner.id) : (owner ? [owner] : index.children()).flatMap(({id}) => index.filesIn(id)).filter(({isTest}) => tests || !isTest);
   const members = Object.fromEntries(inside.map(({id}) => [id, by === 'file' ? id : index.path(id)[depth].id]));
   const memberOf = id => isFile ? index.path(id)[depth]?.id : fileOf(id);
-  const uses = model.links.flatMap(({from, to, kind, names, count, line}) => {
+  const uses = model.links.flatMap(({from, to, kind, names, changes, count, line}) => {
     const user = memberOf(from), used = memberOf(to);
     if (!wanted.has(kind) || user === used || !(user in members) || !(used in members)) return [];
-    return [{user, used, from, to, kind, names, count, at: fileOf(from) + (line ? ':' + line : '')}];
+    return [{user, used, from, to, kind, names, ...changes && {changes}, count, at: fileOf(from) + (line ? ':' + line : '')}];
   });
   return joinUses(members, uses);
 }

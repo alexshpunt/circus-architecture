@@ -17,7 +17,9 @@ export class View {
     this.model = model;
     const saved = readSaved(), known = ids => new Set((ids ?? []).filter(id => this.index.node(id)));
     this.open = known(saved.open);
-    this.hiddenKinds = new Set(saved.hiddenKinds ?? []);
+    // A kind that is new since the last visit starts as the model wants it.
+    const isNew = kind => !(saved.kinds ?? []).includes(kind);
+    this.hiddenKinds = new Set([...saved.hiddenKinds ?? [], ...Object.keys(model.kinds).filter(kind => model.kinds[kind].isExtra && isNew(kind))]);
     this.hiddenParts = known(saved.hiddenParts);
     this.hasTests = saved.hasTests ?? false;
     this.isFocused = false;
@@ -39,7 +41,7 @@ export class View {
 
   #save() {
     const {open, hiddenKinds, hiddenParts, hasTests} = this;
-    try { localStorage.setItem(KEY, JSON.stringify({open: [...open], hiddenKinds: [...hiddenKinds], hiddenParts: [...hiddenParts], hasTests})); } catch { /* A sandbox has no storage. */ }
+    try { localStorage.setItem(KEY, JSON.stringify({kinds: Object.keys(this.model.kinds), open: [...open], hiddenKinds: [...hiddenKinds], hiddenParts: [...hiddenParts], hasTests})); } catch { /* A sandbox has no storage. */ }
   }
 
   #fromAddress() {

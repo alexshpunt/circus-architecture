@@ -2,7 +2,7 @@
 import {posix} from 'node:path';
 import globals from 'globals';
 import {readModuleList, readPages} from './page.mjs';
-import {finderOf, keyOf, literalOf, parseScript, readDeclarations, readNames, walk} from './script.mjs';
+import {finderOf, keyOf, literalOf, parseScript, readChanges, readDeclarations, readNames, walk} from './script.mjs';
 
 const SCRIPT = /\.(js|mjs|cjs|ts)$/;
 /** The files that make the object circus. */
@@ -98,6 +98,11 @@ export class JavaScript {
   }
 
   get trees() { return this.#parsed; }
+  /** The script of the window, as the app runs it. There after linkPage(). */
+  window;
+
+  /** The ID of the file that an import names, or nothing. from: the path of the file with the import. */
+  resolve(from, asked) { return this.#resolve(from, asked)?.id; }
 
   #id(path) { return this.#repository.id + '/' + path; }
 
@@ -200,6 +205,7 @@ export class JavaScript {
   /** The links that only the joined page has, and the tags app and prototype of its files. */
   async linkPage() {
     const pages = await readPages(this.#repository), assembly = this.#id('src/assemble.mjs');
+    this.window = pages.app.documents[0];
     for (const [page, {used, absent, documents}] of Object.entries(pages)) {
       for (const path of used) {
         this.#graph.files.get(this.#id(path))?.tags.push(page);
@@ -215,15 +221,20 @@ export class JavaScript {
     walk(tree, ({type, left}) => {
       if (type === 'AssignmentExpression' && left.type === 'MemberExpression' && left.object.name === 'window') onWindow.add(left.property.name);
     });
-    const find = finderOf(declarations), taken = new Map(), undeclared = new Set();
+    const find = finderOf(declarations), taken = new Map(), undeclared = new Set(), changes = readChanges(tree);
     const lineOf = id => this.#graph.declarations.get(id)?.line;
     for (const {name, position, variable} of names.known) {
       const from = fileAt(position), at = variable.defs[0].name.start, to = fileAt(at);
       // The page has a small module loader. Its names are not a use of the file that holds it.
-      if (from === to || LOADER.has(name)) continue;
-      const inside = find(position, from), source = this.#graph.target(this.#id(from), inside?.path);
-      const declared = declarations.find(declaration => declaration.at === at);
-      this.#graph.link(source, this.#graph.target(this.#id(to), declared?.path ?? find(at, to)?.path), 'shared', name, lineOf(source));
+      if (LOADER.has(name)) continue;
+      const declared = declarations.find(declaration => declaration.at === at), isChange = changes.has(position);
+      const target = this.#graph.target(this.#id(to), declared?.path ?? find(at, to)?.path), inside = find(position, from);
+      if (from === to) {
+        if (isChange && declared) this.#graph.change(target);
+        continue;
+      }
+      const source = this.#graph.target(this.#id(from), inside?.path);
+      this.#graph.link(source, target, 'shared', name, lineOf(source), {isChange});
     }
     for (const {name, position} of names.unknown) {
       const file = this.#id(fileAt(position));

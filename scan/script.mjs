@@ -117,6 +117,32 @@ export function finderOf(declarations) {
   };
 }
 
+/** Methods that change what they belong to. */
+const CHANGING = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'add', 'set', 'delete', 'clear']);
+
+/**
+ * The places of the names whose value the code changes after its declaration, also inside: x = 1, x.y = 1, x.y.push(1). A change of
+ * an element of the page by classList, style or dataset does not count.
+ */
+export function readChanges(tree) {
+  const places = new Set();
+  const change = target => {
+    if (!target) return;
+    if (target.type === 'ObjectPattern') return target.properties.forEach(property => change(property.value ?? property.argument));
+    if (target.type === 'ArrayPattern') return target.elements.forEach(change);
+    if (target.type === 'AssignmentPattern') return change(target.left);
+    for (; target.type === 'MemberExpression'; target = target.object) if (/^(classList|style|dataset)$/.test(target.property.name)) return;
+    if (target.type === 'Identifier') places.add(target.start);
+  };
+  walk(tree, node => {
+    if (node.type === 'AssignmentExpression') change(node.left);
+    else if (node.type === 'UpdateExpression' || (node.type === 'UnaryExpression' && node.operator === 'delete')) change(node.argument);
+    else if (/^For(In|Of)Statement$/.test(node.type) && node.left.type !== 'VariableDeclaration') change(node.left);
+    else if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && CHANGING.has(node.callee.property.name)) change(node.callee.object);
+  });
+  return places;
+}
+
 /**
  * What the names mean: {known: [{name, position, write, variable}], unknown: [{name, position, isTypeof}], variables}.
  * unknown: nothing in this script declares the name.

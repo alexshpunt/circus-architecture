@@ -6,7 +6,7 @@ import {createMap, joinUses} from '../graph.mjs';
 import * as kit from '../kit/index.mjs';
 import {KINDS} from '../model.mjs';
 
-const {circles, cuts, inside, move, path, reach, split, without} = kit;
+const {circles, contacts, cuts, inside, move, path, reach, split, state, without} = kit;
 
 const folder = (id, parent) => ({id, kind: 'folder', name: id.split('/').at(-2), parent});
 const file = (path, parent, more) => ({id: 'app/' + path, kind: 'file', name: path.split('/').at(-1), parent, path, lines: 1, ...more});
@@ -99,6 +99,27 @@ test('cuts finds the cheapest links that open the largest circle, and keeps thos
   assert.ok(others.some(cut => pairs(cut).join() === 'ab' && cut.cost === 3 && cut.left === 0));
   assert.deepEqual(cuts(g, {cost: ({from}) => from === 'b' ? Infinity : 1}).map(pairs), [['ab'], ['ca']]);
   assert.deepEqual(cuts(without(g, 'a')), []);
+});
+
+test('contacts finds a direct way and one through the function between two places, in both directions', () => {
+  const method = (path, name, line, end) => ({id: `app/src/${path}#${name}`, kind: 'function', name, parent: 'app/src/' + path, line, end});
+  const small = createMap({kinds: KINDS, nodes: [
+    {id: 'interface', kind: 'part', name: 'Interface'}, ...['lamp', 'api', 'view'].map(name => folder(`interface/${name}/`, 'interface')),
+    file('src/lamp/index.js', 'interface/lamp/'), file('src/api/index.js', 'interface/api/'), file('src/view/index.js', 'interface/view/'),
+    method('api/index.js', 'addKind', 10, 12), method('api/index.js', 'addPage', 20, 22)
+  ], links: [
+    link('lamp/index.js', 'api/index.js#addKind', 'call', 1), link('lamp/index.js', 'api/index.js#addPage', 'call', 2),
+    link('api/index.js#addKind', 'view/index.js', 'passed', 11), {...link('view/index.js', 'lamp/index.js', 'passed', 5), calls: [[5, 1, 3]]}, link('view/index.js', 'api/index.js', 'message')
+  ]});
+  const ways = contacts(small, 'lamp', 'view').map(way => way.map(({from, to}) => `${from.slice(8)} ${to.slice(8)}`));
+  assert.deepEqual(ways, [['view/index.js lamp/index.js'], ['lamp/index.js api/index.js#addKind', 'api/index.js#addKind view/index.js']]);
+  assert.deepEqual(contacts(small, 'view', 'lamp').length, 2);
+});
+
+test('state finds the shared values that change, and who changes them', () => {
+  const shared = (from, changes) => ({...link(from, 'main.js', 'shared'), names: ['count', 'fixed'], ...changes && {changes}});
+  const small = createMap({...map.model, links: [shared('list/rows.js', ['count']), shared('shop/index.js'), link('shop/index.js', 'main.js')]});
+  assert.deepEqual(state(small, small.graph('interface')), [{name: 'count', owner: FILES, file: 'app/src/main.js', isOwn: false, changedBy: [LIST], readBy: [SHOP]}]);
 });
 
 test('the skill has a row for each tool, and no row for a tool that is gone', () => {

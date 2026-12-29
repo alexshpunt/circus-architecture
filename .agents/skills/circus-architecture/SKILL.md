@@ -40,6 +40,8 @@ Each tool takes a graph and returns plain data or a new graph. So you can put th
 | `reach(graph, id, {back})` | All that a node uses, also through others. `back: true`: all that uses it |
 | `path(graph, from, to)` | The links of the shortest way. From a node to itself: its smallest circle |
 | `inside(graph, id)` | The files of a module, with the modules that each one uses and that use it |
+| `contacts(map, one, other)` | How two places work together, also when no file of the one names the other, such as an extension and a module. Each way is a list of one or two links: a call of `circus` and where it arrives, or a function that the one gave and the other calls |
+| `state(map, graph)` | The shared names whose value changes while Circus runs: who declares, who changes and who only reads each one |
 | `without(graph, ...things)` | A copy without nodes, files or links `{from, to}`. The ends of a link can be modules, files or names: `{from: 'steps', to: 'chat.js#elapsed'}` |
 | `cuts(graph, {cost})` | The cheapest links that make the largest circle smaller, the best first: `[{links, cost, left}]`. `cost: link => Infinity` keeps a link |
 | `namesIn(link)` | How many different names a link needs. It is the cost in `cuts` |
@@ -52,6 +54,8 @@ A graph is `{nodes, links, members, uses}`:
 - `links`: `{from, to, count, uses}`. `from` uses `to`.
 - `uses`: the single uses, also those inside one node: `{user, used, from, to, kind, names, at}`. `user` and `used` are members, `from` and `to` are declarations, and `at` is the file with the line, if the map knows it. The kind `shared` is a name of another file without an import, because the page joins both files into one script. Such a use is often harder to remove than an import.
 - `members`: `{file: node}`. In the graph of a file, the members are its declarations.
+
+The links of code do not have the kind `passed`: a call of a function that somebody handed to the file as a parameter, or a use of a shared list with functions. The user of such a link does not name the other file, so the link is not in the circles. Ask for it with `kinds: ['import', 'shared', 'call', 'passed']`.
 
 All tools take an ID of the graph or the end of it, such as `sidebar` or `prototype.js`.
 
@@ -75,10 +79,15 @@ If the map itself does not have a link or gives a wrong one, correct the reader 
 - **Look at the circle of the files too.** `circles(graph('interface', {by: 'file'}))` shows which files really need each other. If a move makes the circle of the modules smaller and that of the files stays, the code is only in better folders. Both can be right, but tell which one it is.
 - **The cheapest cut can point the wrong way.** `cuts` often proposes a link from a parent to its parts, such as `frame.html` to the title bar, because it has few names. The parent must keep it. Remove the link from the part to the parent.
 - **A new folder first makes the circle larger.** A module for the shared controls took 11 of 33 modules out of the circle only when `kit.js` no longer used the styles of the other modules. So judge a step with all its changes, not each change alone.
+- **No import does not mean no dependency.** Files imports no extension and no extension imports Files, but `contacts` shows that three extensions work with it. Look at `passed` before you say that a module is free, and before you move it: each such link is a parameter that the new place must also get.
+- **Look at who changes a value before you look at who imports what.** A module that only reads a shared value can get it as a parameter. If several modules change it, a move of files does not separate them. First one of them must own the value. This step alone does not make the circle smaller, because the files still use each other for other names. Judge it by the files that no longer take a value from the start script.
 
 ## What the map does not see
 
 - a method that Rust or C# calls through a value
+- a function in a parameter outside the page and the extensions, such as in the watcher
+- which of several functions a parameter has at a given moment: `passed` shows all that it can ever have, so read the code behind a link that surprises you
+- whether a method with a name such as `add` or `set` really changes the value: `state` counts each one
 - a name that the code puts together while it runs
 - the inside of shell and Python scripts
 

@@ -42,23 +42,34 @@ export class Graph {
     this.declarations.set(id, {id, file: file.id, name, path, kind, line: file.lineAt(start), end: file.lineAt(end)});
   }
 
+  /** Writes down that the own file of a declaration changes its value after the declaration. */
+  change(id) {
+    const declaration = this.declarations.get(id);
+    if (declaration) declaration.isChanged = true;
+  }
+
   /** The declaration with this name in the file, or the file. */
   target(file, name) {
     return name !== undefined && this.declarations.has(file + '#' + name) ? file + '#' + name : file;
   }
 
-  /** Links to files without code, such as JSON, are left out. from, to: IDs of files or declarations. kind: see KINDS in model.mjs. name: what the place uses. */
-  link(from, to, kind, name, line) {
+  /**
+   * Links to files without code, such as JSON, are left out. from, to: IDs of files or declarations. kind: see KINDS in model.mjs.
+   * name: what the place uses. isChange: it changes the value of this name. call: [line of the use, first line, last line of the used function].
+   */
+  link(from, to, kind, name, line, {isChange, call} = {}) {
     if (from === to || !this.files.has(fileOf(to))) return;
     const key = from + '|' + to + '|' + kind;
     const link = this.#links.get(key) ?? {from, to, kind, names: new Set(), count: 0, line};
     if (name) link.names.add(name);
+    if (isChange) (link.changes ??= new Set()).add(name);
+    if (call) (link.calls ??= new Map()).set(call.join(), call);
     link.count++;
     this.#links.set(key, link);
   }
 
   get links() {
-    return [...this.#links.values()].map(link => ({...link, names: [...link.names].sort()}))
+    return [...this.#links.values()].map(link => ({...link, names: [...link.names].sort(), ...link.changes && {changes: [...link.changes].sort()}, ...link.calls && {calls: [...link.calls.values()]}}))
       .sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : a.kind < b.kind ? -1 : 1);
   }
 }

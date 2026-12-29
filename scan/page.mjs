@@ -2,6 +2,7 @@
 // The real assembly of the page runs here with a sign at the start and the end of each file, and the joined script is read.
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
+import {lineCounter} from './graph.mjs';
 import {parseScript, readDeclarations, readNames} from './script.mjs';
 
 const SOURCES = 'src/', MODULES = SOURCES + 'editor/vendor/modules.json';
@@ -40,26 +41,39 @@ function readerOf(repository, used, absent) {
 
 const scriptsOf = html => [...html.matchAll(/<script\b([^>]*)>([^]*?)<\/script>/g)].filter(([, kind]) => !/type=/.test(kind)).map(([, , text]) => text).join('\n;\n');
 
-/** Finds the file of a place in a joined script. host: the page around all files. */
+/**
+ * Finds the file of a place in a joined script. host: the page around all files. Returns {fileAt(position), lineAt(position)}.
+ * lineAt gives the line in this file, or nothing for a place in the page itself.
+ */
 function filesOf(script, host) {
-  const spans = [{path: host, at: 0}], open = [host];
-  for (const {1: side, 2: path, index} of script.matchAll(SIGN)) {
-    if (side === 'start') open.push(path); else open.pop();
-    spans.push({path: open.at(-1), at: index});
+  const spans = [{path: host, at: 0}], open = [{path: host}], lineOf = lineCounter(script);
+  for (const {0: whole, 1: side, 2: path, index} of script.matchAll(SIGN)) {
+    // first: the line of the joined script that would be line 1 of the file. A file inside a file moves the rest of it down.
+    const next = lineOf(index + whole.length + 1), around = open.at(-1);
+    if (side === 'start') open.push({path, first: next, slot: around.first && lineOf(index) - around.first + 1});
+    else {
+      const {slot} = open.pop();
+      if (slot) open.at(-1).first = next - slot + 1;
+    }
+    spans.push({path: open.at(-1).path, first: open.at(-1).first, at: index});
   }
-  return position => {
+  const spanAt = position => {
     let low = 0, high = spans.length;
     while (low < high) {
       const middle = (low + high) >> 1;
       if (spans[middle].at <= position) low = middle + 1; else high = middle;
     }
-    return spans[low - 1].path;
+    return spans[low - 1];
   };
+  return {fileAt: position => spanAt(position).path, lineAt(position) {
+    const {first} = spanAt(position);
+    return first && lineOf(position) - first + 1;
+  }};
 }
 
 function readDocument(html, host) {
-  const text = scriptsOf(html), tree = parseScript(text), fileAt = filesOf(text, host);
-  return {tree, fileAt, declarations: readDeclarations(tree, fileAt), names: readNames(tree)};
+  const text = scriptsOf(html), tree = parseScript(text), {fileAt, lineAt} = filesOf(text, host);
+  return {tree, fileAt, lineAt, declarations: readDeclarations(tree, fileAt), names: readNames(tree)};
 }
 
 /**

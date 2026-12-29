@@ -4,6 +4,7 @@ import {CSharp} from './csharp.mjs';
 import {JavaScript} from './javascript.mjs';
 import {linkMentions} from './mentions.mjs';
 import {Messages} from './messages.mjs';
+import {linkPassed} from './passed.mjs';
 import {Rust} from './rust.mjs';
 
 const CODE = /\.(m?js|cjs|ts|css|html|cs|rs|sh|py|ps1|yml)$|(^|\/)(justfile|commit-msg|pre-commit|pre-push)$/;
@@ -22,6 +23,7 @@ export async function scan({app, core, packages = []}) {
 
   for (const script of scripts) script.link();
   await scripts[0].linkPage();
+  linkPassed(graph, all, scripts);
   windows.link();
   rust?.link();
   new Messages(graph, app, scripts[0], core).link();

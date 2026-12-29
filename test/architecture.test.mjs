@@ -64,6 +64,32 @@ test('a stand-in of the app keeps the names of the file that it replaces', async
   assert.deepEqual(model.links.filter(({from, names}) => from === 'app/src/chat.js#start' && names.includes('drawRows')).map(({to}) => to), ['app/src/list/rows.js#drawRows']);
 });
 
+test('the model has what a file gets as a parameter, and follows it through lists, guards and the object circus', async () => {
+  const model = await read({
+    'src/assemble.mjs': SOUND['src/assemble.mjs'].replace("'chat.js', 'list/rows.js', 'list/styles.js', 'extensions/api.js']", "'view.js', 'extensions/api.js', 'page.js']"),
+    'src/frame.html': '<script>FILES</script>',
+    'src/view.js': 'function createView({rows}) {\n  const kinds = [];\n  return {\n    addKind(kind) { kinds.push(kind); },\n    draw() { for (const {show} of kinds) show(); return [...rows].map(row => row()); }\n  };\n}\n',
+    'src/extensions/api.js': 'function createApi({view, rows}) {\n  const guard = run => (...values) => { try { return run(...values); } catch {} };\n  return {\n    addKind({show}) { view.addKind({show: guard(show)}); },\n    addRow(row) { rows.add(row); }\n  };\n}\nmodule.exports = createApi;\n',
+    'src/page.js': 'const rows = new Set(), view = createView({rows});\nlet count = 0;\ncount++;\ncreateApi({view, rows});\n',
+    'src/built-in/lamp/index.js': 'module.exports = circus => {\n  circus.addKind({show() {}});\n  circus.addRow(() => 1);\n};\n'
+  });
+  const passed = model.links.filter(({kind}) => kind === 'passed').map(({from, to, names, line}) => `${from.slice(8)}:${line} ${to.slice(8)} ${names}`).sort();
+  assert.deepEqual(passed, [
+    'extensions/api.js#createApi.addKind:4 view.js#createView.addKind view.addKind',
+    'extensions/api.js#createApi.addRow:5 page.js#rows rows.add',
+    'view.js#createView.draw:5 built-in/lamp/index.js#module.exports row,show',
+    'view.js#createView.draw:5 page.js#rows rows'
+  ]);
+  assert.equal(model.nodes.find(({id}) => id === 'app/src/page.js#count').isChanged, true);
+  assert.equal(model.nodes.find(({id}) => id === 'app/src/page.js#view').isChanged, undefined);
+});
+
+test('a link of a shared name tells which file changes the value', async () => {
+  const model = await read({'src/list/rows.js': 'const drawn = [];\nlet last;\nfunction drawRows(css) { return css; }\n', 'src/chat.js': 'function start() { drawn.push(1); last = drawRows(); }\n'});
+  const {names, changes} = model.links.filter(({from, kind}) => from === 'app/src/chat.js#start' && kind === 'shared').reduce((all, link) => ({names: [...all.names, ...link.names], changes: [...all.changes, ...link.changes ?? []]}), {names: [], changes: []});
+  assert.deepEqual([names.sort(), changes.sort()], [['drawRows', 'drawn', 'last'], ['drawn', 'last']]);
+});
+
 const PLANTED = {
   'a name that nothing declares': [{'src/list/rows.js': 'function drawRows() { return forgotten(); }\n'}, 'undeclared app/src/list/rows.js'],
   'an import of a file that is not there': [{'src/list/styles.js': "require('list/nothing');\n"}, 'missing app/src/list/styles.js'],
@@ -91,7 +117,8 @@ test('the page gets the whole model back', async () => {
   const model = await read(), whole = JSON.parse(JSON.stringify(model)), back = JSON.parse(JSON.stringify(unpack(JSON.parse(JSON.stringify(pack({...model, rules: {}}))))));
   const byId = (a, b) => a.id < b.id ? -1 : 1;
   assert.deepEqual(back.nodes.sort(byId), whole.nodes.sort(byId));
-  assert.deepEqual(back.links, whole.links);
+  // Only scripts need the rest.
+  assert.deepEqual(back.links, whole.links.map(({calls, changes, ...link}) => link));
 });
 
 test('an agent can read what uses a file', async () => {

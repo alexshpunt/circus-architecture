@@ -1,6 +1,7 @@
 // Finds the checkouts of Circus and reads them into the model with its faults.
 import {execFileSync} from 'node:child_process';
-import {existsSync, readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {basename, join, resolve} from 'node:path';
 import {createModel} from './model.mjs';
@@ -44,9 +45,13 @@ export function findPlaces() {
 const core = (settings.core ? [settings.core] : ['../core', '../circus-core']).map(inSettings).find(folder => existsSync(join(folder, 'Cargo.toml')));
 const packages = (settings.packages ?? []).map(inSettings);
 
-/** A text that tells if the code is still the same. */
+/** The files of this tool that decide what is in a map. */
+const readers = () => [...readdirSync(join(HERE, 'scan')).map(name => 'scan/' + name), 'model.mjs', 'rules.mjs'];
+const stateOfReaders = () => readers().reduce((hash, path) => hash.update(readFileSync(join(HERE, path))), createHash('sha256')).digest('hex');
+
+/** A text that tells if the code and the way to read it are still the same. */
 export function readState() {
-  return [stateOf(findPlaces().app), core ? stateOf(core, settings.coreRef) : '', ...packages.map(folder => stateOf(folder))].join('\n\n');
+  return [stateOfReaders(), stateOf(findPlaces().app), core ? stateOf(core, settings.coreRef) : '', ...packages.map(folder => stateOf(folder))].join('\n\n');
 }
 
 /** appRef, coreRef: commits. Without them the files on the disk, or the commit of the core that the settings name. */
