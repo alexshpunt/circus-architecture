@@ -1,4 +1,4 @@
-// A small app with one planted fault of each kind, and one without a fault. Run: node --test tools/architecture/test/*.test.mjs
+// A small app with one planted fault of each kind, and one without a fault. Run: node --test test/*.test.mjs
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';

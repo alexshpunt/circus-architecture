@@ -1,4 +1,4 @@
-// The tools for scripts about the architecture, on a small map. Run: node --test tools/architecture/test/*.test.mjs
+// The tools for scripts about the architecture, on a small map. Run: node --test test/*.test.mjs
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
@@ -102,7 +102,7 @@ test('cuts finds the cheapest links that open the largest circle, and keeps thos
 });
 
 test('the skill has a row for each tool, and no row for a tool that is gone', () => {
-  const skill = readFileSync(new URL('../../../.agents/skills/circus-architecture/SKILL.md', import.meta.url), 'utf8');
+  const skill = readFileSync(new URL('../.agents/skills/circus-architecture/SKILL.md', import.meta.url), 'utf8');
   const rows = [...skill.matchAll(/^\| `(\w+)\([^`]*`(?! of the map)/gm)].map(([, name]) => name);
   assert.deepEqual(rows.sort(), Object.keys(kit).sort());
 });

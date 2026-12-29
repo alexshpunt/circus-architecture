@@ -2,7 +2,14 @@
   "name": "circus-architecture",
   "private": true,
   "type": "module",
-  "description": "Reads the architecture of Circus out of its code",
+  "description": "Shows the real architecture of Circus, read out of its code",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "dependencies": {
     "@vscode/tree-sitter-wasm": "0.3.1",
     "acorn": "8.19.2",

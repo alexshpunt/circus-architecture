@@ -3,22 +3,20 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {build} from './build.mjs';
 import {findNodes, matchIds, onlyOne} from './find.mjs';
-import {LOCAL, readState, STATE} from './read.mjs';
+import {findPlaces, readState} from './read.mjs';
 import {fileOf, Index} from './tree.mjs';
-
-const MODEL = join(LOCAL, 'architecture.json');
 
 /**
  * Returns the map: {model, find, graph}. Reads the code only if it changed after the last time.
  * old: true takes the last map also after a change, so that all scripts of one discussion see the same numbers.
  */
 export async function load({old = false} = {}) {
-  const isThere = existsSync(MODEL) && existsSync(STATE);
-  if (isThere && (old || readFileSync(STATE, 'utf8') === readState())) {
-    if (old) console.error(`The map is from ${statSync(MODEL).mtime.toISOString()}. The code can be newer.`);
-    return createMap(JSON.parse(readFileSync(MODEL, 'utf8')));
+  const {app, map, state} = findPlaces(), file = join(map, 'architecture.json'), isThere = existsSync(file) && existsSync(state);
+  if (isThere && (old || readFileSync(state, 'utf8') === readState())) {
+    if (old) console.error(`The map of ${app} is from ${statSync(file).mtime.toISOString()}. The code can be newer.`);
+    return createMap(JSON.parse(readFileSync(file, 'utf8')));
   }
-  console.error('Reads the code again. This takes about 15 seconds.');
+  console.error(`Reads the code of ${app} again. This takes about 15 seconds.`);
   return createMap(await build());
 }
 

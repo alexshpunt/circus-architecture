@@ -4,13 +4,15 @@ import {join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
 import {describeFaults, describeMap, describeNode, describePart} from './agents.mjs';
 import {findNodes, similarIds} from './find.mjs';
-import {LOCAL, readArchitecture} from './read.mjs';
+import {findPlaces, readArchitecture} from './read.mjs';
 import {findNew, RULES} from './rules.mjs';
 import {Index} from './tree.mjs';
 
-const HELP = `Usage: node tools/architecture/cli.mjs <command>
+const HELP = `Usage: node cli.mjs <command>
 
-  build                 Writes the page, the JSON and the Markdown into .local/architecture
+Reads the checkout of circus-app that holds the current folder, or the one next to this tool.
+
+  build                 Writes the page, the JSON and the Markdown into .local/<name of the checkout>
   serve [--port 41786]  Shows the page at http://localhost:41786/ and tells it when the code changed
   map [<part>]          Prints the whole architecture, or one part, as Markdown with Mermaid
   show <name>...        Prints what a file, a folder or a declaration uses and what uses it
@@ -18,12 +20,12 @@ const HELP = `Usage: node tools/architecture/cli.mjs <command>
                         With --since: only the faults that the commit <ref> of the app did not have, warnings too
                         With --github: shows them as warnings in a run of GitHub, and faults do not make it fail
 
-For other questions, write a small script: .agents/skills/circus-architecture/SKILL.md
+For other questions, write a small script, see .agents/skills/circus-architecture/SKILL.md
 `;
 
 async function build() {
   await (await import('./build.mjs')).build();
-  console.log(['architecture.html', 'architecture.json', 'map/README.md'].map(name => relative(process.cwd(), join(LOCAL, name))).join('\n'));
+  console.log(['architecture.html', 'architecture.json', 'map/README.md'].map(name => relative(process.cwd(), join(findPlaces().map, name))).join('\n'));
 }
 
 async function show(names) {

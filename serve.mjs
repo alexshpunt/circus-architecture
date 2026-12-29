@@ -5,9 +5,9 @@ import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {LOCAL, readState, STATE} from './read.mjs';
+import {findPlaces, readState} from './read.mjs';
 
-const PAGE = join(LOCAL, 'architecture.html'), LOOK_MS = 15_000;
+const LOOK_MS = 15_000;
 const run = promisify(execFile), clients = new Set();
 let building;
 
@@ -16,7 +16,10 @@ function build() {
   return building;
 }
 
-const isOld = () => !existsSync(STATE) || readFileSync(STATE, 'utf8') !== readState();
+function isOld() {
+  const {state} = findPlaces();
+  return !existsSync(state) || readFileSync(state, 'utf8') !== readState();
+}
 
 function subscribe(response) {
   response.writeHead(200, {'Content-Type': 'text/event-stream'}).write(': open\n\n');
@@ -28,8 +31,9 @@ function subscribe(response) {
 async function handle(request, response) {
   const route = `${request.method} ${request.url.split('?')[0]}`;
   if (route === 'GET /') {
-    if (!existsSync(PAGE)) await build();
-    return response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}).end(readFileSync(PAGE, 'utf8').replace('<html lang="en">', '<html lang="en" data-served="1">'));
+    const page = join(findPlaces().map, 'architecture.html');
+    if (!existsSync(page)) await build();
+    return response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}).end(readFileSync(page, 'utf8').replace('<html lang="en">', '<html lang="en" data-served="1">'));
   }
   if (route === 'GET /events') return subscribe(response);
   if (route === 'POST /read') {
@@ -50,5 +54,5 @@ export function serve(port) {
   setInterval(() => {
     if (clients.size && !building && isOld()) for (const client of clients) client.write('event: changed\ndata: 1\n\n');
   }, LOOK_MS).unref();
-  server.listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}/`));
+  server.listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}/ shows ${findPlaces().app}`));
 }
