@@ -5,7 +5,9 @@ import {join} from 'node:path';
 import {lineCounter} from './graph.mjs';
 import {parseScript, readDeclarations, readNames} from './script.mjs';
 
-const SOURCES = 'src/', MODULES = SOURCES + 'editor/vendor/modules.json';
+const SOURCES = 'src/';
+// The bundled packages had no list of their own in older commits.
+const MODULES = ['modules.json', 'packages.json'].map(name => `${SOURCES}editor/vendor/${name}`);
 const SIGN = /"@@(start|end) ([^"@]*)@@";/g;
 const sign = (side, path) => `"@@${side} ${path}@@";`;
 const signed = (path, text) => sign('start', path) + '\n' + text + '\n' + sign('end', path) + '\n';
@@ -16,7 +18,8 @@ const pathOf = file => new URL(file, 'file:///' + SOURCES).pathname.slice(1);
 
 /** {name: path} of the modules that require() knows. Bundled packages have the kind 'package'. */
 export function readModuleList(repository) {
-  return new Map(Object.entries(JSON.parse(repository.read(MODULES))).map(([name, [first]]) => {
+  const lists = MODULES.filter(path => repository.has(path)).map(path => JSON.parse(repository.read(path)));
+  return new Map(Object.entries(Object.assign({}, ...lists)).map(([name, [first]]) => {
     const path = pathOf('editor/vendor/' + first);
     return [name, {path, isPackage: isVendor(path)}];
   }));

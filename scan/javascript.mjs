@@ -89,12 +89,12 @@ function memberNames(tree) {
 }
 
 export class JavaScript {
-  #graph; #repository; #parsed = new Map(); #modules = new Map(); #whole = new Map();
+  #graph; #repository; #parsed = new Map(); #modules; #whole = new Map();
 
   constructor(graph, repository) {
     this.#graph = graph;
     this.#repository = repository;
-    if (repository.has('src/editor/vendor/modules.json')) this.#modules = readModuleList(repository);
+    this.#modules = readModuleList(repository);
   }
 
   get trees() { return this.#parsed; }

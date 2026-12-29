@@ -56,6 +56,12 @@ test('a sound app has no fault, and the model has its imports, its shared names 
   assert.ok(links.some(link => /^app\/src\/chat\.js\S* import app\/src\/list\/styles\.js/.test(link)));
 });
 
+test('the page knows the bundled packages from a list of their own', async () => {
+  const changes = {'src/chat.js': "const {css} = require('list/styles');\nconst parse = require('parser');\nfunction start() { return drawRows(parse(css)); }\n", 'src/editor/vendor/parser.js': 'module.exports = String;\n'};
+  assert.notDeepEqual(faultsOf(await read(changes)), []);
+  assert.deepEqual(faultsOf(await read({...changes, 'src/editor/vendor/packages.json': '{"parser": ["parser.js"]}'})), []);
+});
+
 test('a stand-in of the app keeps the names of the file that it replaces', async () => {
   const model = await read({
     'src/app/stand-ins.mjs': "export const standIns = {'list/rows.js': 'function drawRows() {}'};\n",
