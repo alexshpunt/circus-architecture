@@ -43,6 +43,14 @@ async function redraw({hold, goTo, isNewView, isInstant} = {}) {
 
 const inside = id => [...canvas.boxes.keys()].filter(other => view.index.isInside(other, id));
 
+/** Marks the graph and names the lines that it draws for the selection. */
+function show(marks) {
+  canvas.mark(marks);
+  const ways = new Set(marks.arrows?.map(({way}) => way));
+  $('legend').hidden = !ways.size;
+  for (const item of $('legend').children) item.hidden = !ways.has(item.dataset.way);
+}
+
 function mark() {
   const {node, pair, fault: key} = view.selection, {index} = view;
   const arrows = new Map(), add = (from, to, way = 'out') => { if (from !== to) arrows.set(from + '|' + to, {from, to, way}); };
@@ -54,30 +62,28 @@ function mark() {
       // An owner of the selected node cannot be the end of an arrow.
       if (!index.isInside(node, seen)) isOut ? add(node, seen, 'out') : add(seen, node, 'in');
     }
-    return canvas.mark({chosen: node, arrows: [...arrows.values()], lit: litWith([node, ...[...arrows.values()].flatMap(({from, to}) => [from, to])], [node])});
+    return show({chosen: node, arrows: [...arrows.values()], lit: litWith([node, ...[...arrows.values()].flatMap(({from, to}) => [from, to])], [node])});
   }
   if (pair) {
-    add(...pair);
     for (const {from, to} of linksOfPair(pair)) add(view.standsFor(from), view.standsFor(to));
-    return canvas.mark({arrows: [...arrows.values()], lit: litWith([...pair, ...[...arrows.values()].flatMap(({from, to}) => [from, to])])});
+    return show({arrows: [...arrows.values()], lit: litWith([...pair, ...[...arrows.values()].flatMap(({from, to}) => [from, to])])});
   }
   const fault = index.model.faults.find(other => other.key === key);
-  if (!fault) return canvas.mark({});
+  if (!fault) return show({});
   if (fault.rule === 'cycle') {
     const owner = index.node(fault.nodes[0]).parent, circle = new Set(fault.nodes);
     for (const {from, to} of index.between(owner, link => view.isWanted(link) && index.model.kinds[link.kind].isCode)) if (circle.has(from) && circle.has(to)) add(from, to);
-    return canvas.mark({arrows: [...arrows.values()], lit: litWith(fault.nodes, fault.nodes)});
+    return show({arrows: [...arrows.values()], lit: litWith(fault.nodes, fault.nodes)});
   }
   for (const other of fault.nodes.slice(1)) add(fault.nodes[0], other);
-  canvas.mark({chosen: fault.nodes[0], arrows: [...arrows.values()], lit: litWith(fault.nodes)});
+  show({chosen: fault.nodes[0], arrows: [...arrows.values()], lit: litWith(fault.nodes)});
 }
 
 /** These nodes with all their owners, and the content of the whole ones. */
 function litWith(ids, whole = []) { return new Set([...ids.flatMap(id => view.index.path(id).map(node => node.id)), ...whole.flatMap(inside)]); }
 
 function linksOfPair([from, to]) {
-  const {index} = view, owner = index.node(from).parent;
-  return index.between(owner, view.isWanted).find(pair => pair.from === from && pair.to === to)?.links ?? [];
+  return view.linksOf(from).filter(link => view.index.isInside(link.from, from) && view.index.isInside(link.to, to));
 }
 
 // The panel

@@ -11,6 +11,7 @@ import {findCircles, findFaults, findNew} from '../rules.mjs';
 import {scan} from '../scan/index.mjs';
 import {openRepository} from '../scan/sources.mjs';
 import {Index, toMermaid} from '../tree.mjs';
+import {arcsOf, pointAt} from '../view/arcs.mjs';
 import {pack, unpack} from '../view/pack.mjs';
 
 const SOUND = {
@@ -105,4 +106,20 @@ test('only a circle that grew or appeared is new', () => {
 test('Mermaid gets nested blocks and no signs that break it', () => {
   assert.equal(toMermaid([{id: 'a', title: 'One "x"', blocks: [{id: 'b', title: 'b'}]}, {id: 'c', title: 'c'}], [{from: 'b', to: 'c', count: 3}, {from: 'b', to: 'hidden', count: 1}]),
     'flowchart LR\n  subgraph n0["One  x "]\n    n1["b"]\n  end\n  n2["c"]\n  n1 -->|3| n2\n');
+});
+
+test('the arches of a selection never share a path', () => {
+  const box = (x, y) => ({x, y, width: 160, height: 46, isOpen: false}), boxes = new Map([['a', box(0, 0)], ['b', box(0, 100)], ['c', box(0, 200)], ['d', box(400, 100)], ['e', box(400, 0)]]);
+  const arcs = arcsOf([{from: 'c', to: 'a'}, {from: 'a', to: 'c'}, {from: 'b', to: 'c'}, {from: 'c', to: 'b'}, {from: 'd', to: 'c'}, {from: 'c', to: 'e'}, {from: 'c', to: 'hidden'}], boxes);
+  assert.equal(arcs.length, 6);
+  for (const {from, to, start, end} of arcs) {
+    for (const [id, {x, y}] of [[from, start], [to, end]]) {
+      const {x: left, y: top, width, height} = boxes.get(id);
+      assert.ok(x >= left && x <= left + width && y >= top && y <= top + height && (x === left || x === left + width || y === top || y === top + height), `${from} → ${to} starts and ends on the border of ${id}`);
+    }
+  }
+  const middles = arcs.map(arc => pointAt(arc, .5));
+  for (const [i, one] of middles.entries()) for (const other of middles.slice(i + 1)) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 8);
+  const ends = arcs.flatMap(({start, end}) => [start, end]);
+  for (const [i, one] of ends.entries()) for (const other of ends.slice(i + 1)) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 5);
 });

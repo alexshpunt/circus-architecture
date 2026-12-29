@@ -1,4 +1,5 @@
 // Draws the graph and moves the camera over it.
+import {arcsOf} from './arcs.mjs';
 import {noteOf, sizeOf, widthOf} from './layout.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -22,19 +23,8 @@ function cut(text, font, weight, width) {
   return text.slice(0, length) + '…';
 }
 
-const pathOf = points => points.map(({x, y}, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
-
-/** A curve from the side of one box to the near side of another one. */
-function curveBetween(from, to) {
-  const fromX = from.x + from.width / 2, toX = to.x + to.width / 2, fromY = from.y + from.height / 2, toY = to.y + to.height / 2;
-  const isAside = to.x >= from.x + from.width || from.x >= to.x + to.width;
-  if (isAside) {
-    const way = toX > fromX ? 1 : -1, startX = way > 0 ? from.x + from.width : from.x, endX = way > 0 ? to.x : to.x + to.width, bend = Math.max(24, Math.abs(endX - startX) / 2) * way;
-    return `M${startX} ${fromY}C${startX + bend} ${fromY} ${endX - bend} ${toY} ${endX} ${toY}`;
-  }
-  const way = toY > fromY ? 1 : -1, startY = way > 0 ? from.y + from.height : from.y, endY = way > 0 ? to.y : to.y + to.height, bend = Math.max(16, Math.abs(endY - startY) / 2) * way;
-  return `M${fromX} ${startY}C${fromX} ${startY + bend} ${toX} ${endY - bend} ${toX} ${endY}`;
-}
+const round = ({x, y}) => x.toFixed(1) + ' ' + y.toFixed(1);
+const pathOf = points => 'M' + points.map(round).join('L');
 
 export class Canvas {
   /** The nodes on the screen: {node, x, y, width, height, isOpen, element}. */
@@ -47,7 +37,7 @@ export class Canvas {
     this.#svg = svg;
     this.#actions = actions;
     this.#world = make('g');
-    this.#links = make('g', {class: 'exact'});
+    this.#links = make('g');
     this.#far = make('g', {class: 'far-names'});
     svg.append(make('defs', {}, ...['line', 'out', 'in'].map(name => make('marker', {id: 'arrow-' + name, class: 'arrow ' + name, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto'}, make('path', {d: 'M0 .8 7.5 4 0 7.2z'})))),
       this.#world, this.#far);
@@ -95,25 +85,21 @@ export class Canvas {
     return element;
   }
 
-  /** Marks nodes and lines. lit: Set of IDs, or undefined for no marks. chosen: ID. arrows: [{from, to, way}] with way 'out' or 'in'. */
+  /** Marks nodes and draws the links of the selection as arches over the quiet lines. lit: Set of IDs, or undefined for no marks. chosen: ID. arrows: [{from, to, way}] with way 'out' or 'in'. */
   mark({lit, chosen, arrows = []}) {
     this.#svg.classList.toggle('dimmed', Boolean(lit));
     for (const [id, {element}] of this.boxes) {
       element.classList.toggle('lit', Boolean(lit?.has(id)));
       element.classList.toggle('chosen', id === chosen);
     }
-    // Neighbours have a line already, and it goes around the other blocks. All others get a curve.
-    const ways = new Map(arrows.map(({from, to, way}) => [from + '|' + to, way]));
-    for (const line of this.#world.querySelectorAll('.link')) {
-      const key = line.dataset.from + '|' + line.dataset.to, way = ways.get(key);
-      ways.delete(key);
-      line.classList.toggle('lit', Boolean(way));
-      line.classList.toggle('in', way === 'in');
-      if (way) line.parentNode.insertBefore(line, line.parentNode.querySelector(':scope > .node'));
-    }
-    this.#links.replaceChildren(...arrows.flatMap(({from, to, way}) => {
-      const [start, end] = [this.boxes.get(from), this.boxes.get(to)];
-      return start && end && ways.has(from + '|' + to) ? [make('path', {class: way, d: curveBetween(start, end), 'marker-end': `url(#arrow-${way})`})] : [];
+    const arcs = arcsOf(arrows, this.boxes), crossed = new Set(arcs.flatMap(({crosses}) => crosses));
+    this.#links.replaceChildren(...arcs.map(({from, to, way, start, control, end}) => {
+      const d = `M${round(start)}Q${round(control)} ${round(end)}`, name = id => this.boxes.get(id).node.name;
+      return make('g', {class: 'arc ' + way, 'data-from': from, 'data-to': to}, make('path', {class: 'touch', d}), make('path', {class: 'line', d}), make('title', {}, `${name(from)} → ${name(to)}`));
+    }), ...[...crossed].map(id => {
+      // A line cannot go around each block. The names of the others then stand over it.
+      const {x, y, element} = this.boxes.get(id), texts = [...element.querySelectorAll(':scope > :is(.name, .note)')].map(text => text.cloneNode(true));
+      return make('g', {class: 'over ' + element.getAttribute('class'), transform: `translate(${x} ${y})`}, ...texts);
     }));
   }
 
@@ -238,7 +224,7 @@ export class Canvas {
   }
 
   #press(target) {
-    const node = target.closest('.node'), line = target.closest('.link');
+    const node = target.closest('.node'), line = target.closest('.link, .arc');
     if (target.closest('.chevron')) return this.#actions.toggle(node.dataset.id);
     // A line lies in the element of the node that holds it.
     if (line) return this.#actions.selectPair(line.dataset.from, line.dataset.to);
