@@ -1,0 +1,108 @@
+// A small app with one planted fault of each kind, and one without a fault. Run: node --test tools/architecture/test/*.test.mjs
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
+import {after, test} from 'node:test';
+import {describeMap, describeNode} from '../agents.mjs';
+import {createModel} from '../model.mjs';
+import {findCircles, findFaults, findNew} from '../rules.mjs';
+import {scan} from '../scan/index.mjs';
+import {openRepository} from '../scan/sources.mjs';
+import {Index, toMermaid} from '../tree.mjs';
+import {pack, unpack} from '../view/pack.mjs';
+
+const SOUND = {
+  'src/assemble.mjs': `const page = (read, take) => take(read('frame.html').replace('FILES', () => ['chat.js', 'list/rows.js', 'list/styles.js', 'extensions/api.js'].map(read).join('\\n')), read('desktop.html'));
+export const assembleApp = page;
+export const assemble = (read, example, mode, take) => page(read, take);
+`,
+  'src/example.json': '{}', 'src/desktop.html': '<script>const shell = 1;</script>', 'src/frame.html': '<script>FILES\nstart();</script>',
+  'src/editor/vendor/modules.json': '{"list/styles": ["../../list/styles.js"], "chat": ["../../chat.js"]}',
+  'src/chat.js': "const {css} = require('list/styles');\nfunction start() { return drawRows(css); }\n",
+  'src/list/rows.js': 'function drawRows(css) { return css; }\n', 'src/list/styles.js': "exports.css = 'a{}';\n",
+  'src/extensions/api.js': 'function createApi() { return {addTabs() {}}; }\n',
+  'src/built-in/lamp/index.js': "const {glow} = require('./glow.js');\nmodule.exports = circus => circus.addTabs(glow);\n", 'src/built-in/lamp/glow.js': 'exports.glow = 1;\n',
+  '.github/workflows/build.yml': 'run: node src/assemble.mjs src/built-in/lamp/index.js\n', 'windows/watcher-files.txt': ''
+};
+const folders = [];
+after(() => folders.forEach(folder => rmSync(folder, {recursive: true, force: true})));
+
+/** Reads the small app with these files on top of it. */
+async function read(changes = {}) {
+  const folder = mkdtempSync(join(tmpdir(), 'architecture-test-'));
+  folders.push(folder);
+  for (const [path, text] of Object.entries({...SOUND, ...changes})) {
+    mkdirSync(dirname(join(folder, path)), {recursive: true});
+    writeFileSync(join(folder, path), text);
+  }
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {stdio: 'ignore'});
+  git('init');
+  git('add', '.');
+  git('commit', '-m', 'Test');
+  const app = openRepository('app', folder), graph = await scan({app}), model = createModel(graph, [app]);
+  return {...model, faults: findFaults(model, graph.facts)};
+}
+
+const faultsOf = ({faults}) => faults.filter(({level}) => level !== 'note').map(({rule, nodes}) => [rule, ...nodes].join(' '));
+
+test('a sound app has no fault, and the model has its imports, its shared names and its calls of circus', async () => {
+  const model = await read(), links = model.links.filter(({kind}) => !['build', 'file', 'inside'].includes(kind)).map(({from, to, kind}) => `${from} ${kind} ${to}`);
+  assert.deepEqual(faultsOf(model), []);
+  for (const link of ['app/src/chat.js#start shared app/src/list/rows.js#drawRows', 'app/src/built-in/lamp/index.js#module.exports call app/src/extensions/api.js#createApi.addTabs']) assert.ok(links.includes(link), `${link}\nis not in\n${links.join('\n')}`);
+  assert.ok(links.some(link => /^app\/src\/chat\.js\S* import app\/src\/list\/styles\.js/.test(link)));
+});
+
+const PLANTED = {
+  'a name that nothing declares': [{'src/list/rows.js': 'function drawRows() { return forgotten(); }\n'}, 'undeclared app/src/list/rows.js'],
+  'an import of a file that is not there': [{'src/list/styles.js': "require('list/nothing');\n"}, 'missing app/src/list/styles.js'],
+  'a file that only the assembly names': [{'src/assemble.mjs': SOUND['src/assemble.mjs'].replace("'chat.js',", "'chat.js', 'gone.js',")}, 'missing app/src/assemble.mjs'],
+  'two files with one name': [{'src/list/rows.js': 'function drawRows() {}\nfunction start() {}\n'}, /^twice .*app\/src\/(chat|list\/rows)\.js/],
+  'an extension that calls what circus does not have': [{'src/built-in/lamp/index.js': "require('./glow.js');\nmodule.exports = circus => circus.addSun();\n"}, 'unknownCall app/src/built-in/lamp/index.js'],
+  'an extension that takes a file of the app': [{'src/built-in/lamp/glow.js': "exports.glow = require('list/styles');\n"}, 'border app/src/built-in/lamp/glow.js app/src/list/styles.js'],
+  'a circle': [{'src/list/styles.js': "exports.css = () => require('chat');\n"}, 'cycle interface/(files)/ interface/list/'],
+  'a file that nothing uses': [{'src/alone.js': 'exports.alone = 1;\n'}, 'unused app/src/alone.js']
+};
+for (const [name, [changes, expected]] of Object.entries(PLANTED)) {
+  test('finds ' + name, async () => {
+    const found = faultsOf(await read(changes));
+    assert.ok(found.some(fault => expected instanceof RegExp ? expected.test(fault) : fault === expected), `${expected}\nis not in\n${found.join('\n')}`);
+  });
+}
+
+test('the same code gives the same model', async () => {
+  const [first, second] = [await read(), await read()];
+  assert.deepEqual(first.nodes, second.nodes);
+  assert.deepEqual(first.links, second.links);
+});
+
+test('the page gets the whole model back', async () => {
+  const model = await read(), whole = JSON.parse(JSON.stringify(model)), back = JSON.parse(JSON.stringify(unpack(JSON.parse(JSON.stringify(pack({...model, rules: {}}))))));
+  const byId = (a, b) => a.id < b.id ? -1 : 1;
+  assert.deepEqual(back.nodes.sort(byId), whole.nodes.sort(byId));
+  assert.deepEqual(back.links, whole.links);
+});
+
+test('an agent can read what uses a file', async () => {
+  const index = new Index(await read()), text = describeNode(index, 'app/src/list/rows.js');
+  assert.match(text, /## Used by\n\n.*app\/src\/chat\.js:2 \(shared\): drawRows/s);
+  assert.match(describeMap(index), /```mermaid\nflowchart LR\n/);
+});
+
+test('circles do not depend on the order of the links', () => {
+  const edges = pairs => new Map(pairs.map(([from, ...to]) => [from, new Set(to)]));
+  assert.deepEqual(findCircles(edges([['a', 'b'], ['b', 'c'], ['c', 'a', 'd'], ['e', 'a']])), [['a', 'b', 'c']]);
+  assert.deepEqual(findCircles(edges([['e', 'a'], ['c', 'd', 'a'], ['b', 'c'], ['a', 'b']])), [['a', 'b', 'c']]);
+});
+
+test('only a circle that grew or appeared is new', () => {
+  const circle = (...nodes) => ({rule: 'cycle', nodes, key: nodes.join('|')}), old = [circle('a', 'b', 'c')];
+  assert.deepEqual(findNew([circle('a', 'b')], old), []);
+  assert.equal(findNew([circle('a', 'b', 'c', 'd')], old).length, 1);
+});
+
+test('Mermaid gets nested blocks and no signs that break it', () => {
+  assert.equal(toMermaid([{id: 'a', title: 'One "x"', blocks: [{id: 'b', title: 'b'}]}, {id: 'c', title: 'c'}], [{from: 'b', to: 'c', count: 3}, {from: 'b', to: 'hidden', count: 1}]),
+    'flowchart LR\n  subgraph n0["One  x "]\n    n1["b"]\n  end\n  n2["c"]\n  n1 -->|3| n2\n');
+});

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Architecture of Circus</title>
+<style>/* styles */</style>
+</head>
+<body>
+<header>
+  <h1>Architecture of Circus</h1>
+  <div class="search">
+    <input id="search" type="search" role="combobox" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false" placeholder="Find a module, a file or a name…" title="Find (/ or Ctrl+F)">
+    <ul id="results" role="listbox" hidden></ul>
+  </div>
+  <label class="choice" title="How deep all blocks are open">Open to
+    <select id="level"><option value="parts">Parts</option><option value="modules">Modules</option><option value="files">Files</option><option value="mixed" disabled>Mixed</option></select>
+  </label>
+  <button id="kinds-button" class="menu" popovertarget="kinds">Links: <span class="value"></span></button>
+  <button id="parts-button" class="menu" popovertarget="parts">Parts: <span class="value"></span></button>
+  <button id="focus" aria-pressed="false">Only neighbours</button>
+  <button id="copy" title="Copy this view for an agent: a Mermaid diagram, and the links of the selected block"><span class="icon"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z"/></svg></span><span>Copy for an agent</span></button>
+</header>
+<div id="kinds" class="checks" popover></div>
+<div id="parts" class="checks" popover></div>
+<main>
+  <div class="stage">
+    <svg id="graph" tabindex="0" role="application" aria-label="Graph of the architecture. Arrow keys select a block, Enter opens it."></svg>
+    <p id="empty" hidden>The filters hide all blocks. Turn on a part again.</p>
+  </div>
+  <aside>
+    <div role="tablist"><button role="tab" data-tab="details" aria-controls="panel">Details</button><button role="tab" data-tab="faults" aria-controls="panel" id="faults-tab">Checks <span class="value"></span></button></div>
+    <div id="panel" role="tabpanel" tabindex="-1"></div>
+  </aside>
+</main>
+<footer>
+  <span class="zoom">
+    <button id="farther" title="Farther (-)" aria-label="Farther"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 8h10"/></svg></button>
+    <button id="nearer" title="Nearer (+)" aria-label="Nearer"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 8h10M8 3v10"/></svg></button>
+    <button id="fit" title="Show everything (0)" aria-label="Show everything"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </span>
+  <span id="status" role="status"></span>
+  <button id="again" hidden title="The code changed after this map was made"><span>Read the code again</span></button>
+  <span id="commits"></span>
+  <label class="choice">Theme <select id="theme"><option value="light dark">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</footer>
+<script type="application/json" id="model"></script>
+<script type="text/plain" id="elk-worker"></script>
+<script id="elk"></script>
+<script type="module" id="page"></script>
+</body>
+</html>
