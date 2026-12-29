@@ -27,7 +27,10 @@ function others(index, links, end) {
   });
 }
 
-const faultRow = (index, {rule, level, nodes, text, line}) => `- ${level} ${rule}: ${rule === 'cycle' ? '' : nodes.slice(0, 2).map(id => addressOf(index, id)).join(' -> ') + (line ? ':' + line : '')}${text ? (rule === 'cycle' ? '' : ' ') + text : ''}`;
+const faultRow = (nameOf, {rule, level, nodes, text, line}) => `- ${level} ${rule}: ${rule === 'cycle' ? '' : nodes.slice(0, 2).map(nameOf).join(' -> ') + (line ? ':' + line : '')}${text ? (rule === 'cycle' ? '' : ' ') + text : ''}`;
+
+/** Faults without the rest of the model, such as only the new ones. */
+export const describeFaults = faults => faults.map(fault => faultRow(id => id, fault)).join('\n') + '\n';
 
 /** One node: what it uses, what uses it, what it holds and its faults. */
 export function describeNode(index, id) {
@@ -38,7 +41,7 @@ export function describeNode(index, id) {
     `# ${addressOf(index, id)}`, '', `${node.kind} in ${titleOf(index, node.parent ?? id)}${node.lines ? `, ${plural(node.lines, 'line')}` : ''}${node.about ? `. ${node.about}` : ''}.`,
     ...section('Uses', others(index, out, 'to')), ...section('Used by', others(index, into, 'from')),
     ...section('Contains', rows(children, child => `- ${child.line ? `${child.name} (${child.kind}, line ${child.line})` : child.path ? `${child.id} (${plural(child.lines, 'line')})` : `${child.id} (${plural(index.filesIn(child.id).length, 'file')})`}`)),
-    ...section('Faults', rows(faults, fault => faultRow(index, fault)))
+    ...section('Faults', rows(faults, fault => faultRow(id => addressOf(index, id), fault)))
   ].join('\n') + '\n';
 }
 
@@ -71,7 +74,7 @@ export function describeMap(index) {
     'An arrow goes from the user to the used one, and its number counts the uses. Tests are left out.', '', childrenDiagram(index), '', '## Parts', '',
     ...index.children().map(({id, name, about}) => `- [${name}](${id}.md) (\`${id}\`): ${about}. ${plural(index.filesIn(id).length, 'file')}`),
     '', '## Links', '', ...Object.entries(model.kinds).map(([kind, {about}]) => `- ${kind}: ${about}`),
-    '', '## Faults', '', ...shown.map(fault => faultRow(index, fault)), ...[...notes].map(([rule, own]) => `- note ${rule}: ${plural(own.length, 'file')}`),
+    '', '## Faults', '', ...shown.map(fault => faultRow(id => addressOf(index, id), fault)), ...[...notes].map(([rule, own]) => `- note ${rule}: ${plural(own.length, 'file')}`),
     '', '## Most used files', '', ...[...uses].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, MOST_USED).map(([id, count]) => `- ${id}: ${count}`)
   ].join('\n') + '\n';
 }
