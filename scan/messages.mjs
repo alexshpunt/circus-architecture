@@ -1,7 +1,7 @@
 // Links between programs. No import joins them: one side sends a name, and the other side compares it.
 import {literalOf, keyOf, walk} from './script.mjs';
 
-const WINDOWS = /^windows\/.*\.cs$/, BRIDGE = 'src/windows.js', WATCHER = /^src\/(real\/.*|windows-preview|live)\.mjs$/;
+const WINDOWS = /^windows\/.*\.cs$/, BRIDGE = 'src/windows.js', WATCHER = /^src\/(real\/.*|windows-preview|app-pipe|live)\.mjs$/;
 const PAGE_LINK = ['src/real/link.js', 'src/updates/link.js', BRIDGE];
 /** It answers the page and asks nobody. */
 const ROUTES = 'src/real/routes.mjs';
