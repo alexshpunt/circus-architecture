@@ -6,8 +6,8 @@ import {lineCounter} from './graph.mjs';
 import {parseScript, readDeclarations, readNames} from './script.mjs';
 
 const SOURCES = 'src/';
-// The bundled packages had no list of their own in older commits.
-const MODULES = ['modules.json', 'packages.json'].map(name => `${SOURCES}editor/vendor/${name}`);
+// The bundled packages and the connection to the agents had no list of their own in older commits.
+const MODULES = ['modules.json', 'packages.json', 'agent-modules.json'].map(name => `${SOURCES}editor/vendor/${name}`);
 const SIGN = /"@@(start|end) ([^"@]*)@@";/g;
 const sign = (side, path) => `"@@${side} ${path}@@";`;
 const signed = (path, text) => sign('start', path) + '\n' + text + '\n' + sign('end', path) + '\n';
