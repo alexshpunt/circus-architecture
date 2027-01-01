@@ -12,7 +12,7 @@ export const KINDS = {
   call: {title: 'Extension call', isCode: true, about: 'A call of the interface circus by an extension'},
   passed: {title: 'Passed on', isExtra: true, about: 'A call of a function that somebody hands to the file, or a use of a list with functions. The file does not name the other one'},
   message: {title: 'Message', about: 'A message or a request to another program, by its name'},
-  command: {title: 'Command', about: 'A command of hc'},
+  command: {title: 'Command', about: 'A command of circus'},
   file: {title: 'File name', about: 'Names, reads or starts the file'},
   build: {title: 'Page assembly', about: 'The assembly puts the file into the page'},
   inside: {title: 'Inside the file', about: 'A use of another declaration of the same file'}
@@ -31,7 +31,7 @@ const APP_PARTS = [
   {id: 'app-tools', title: 'App tools', is: /./, strip: '', about: 'Hooks, CI and tools of the repository'}
 ];
 const CRATES = {
-  'herdr-core': ['Circus Core', 'Rust: terminals, machines, the command hc'],
+  'herdr-core': ['Circus Core', 'Rust: terminals, machines, the command circus'],
   'agent-host': ['Agent host', 'Rust: starts the agents and keeps the history'],
   'ghostty-vt': ['Terminal emulator', 'Rust binding of ghostty']
 };

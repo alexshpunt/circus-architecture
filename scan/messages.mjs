@@ -129,7 +129,7 @@ export class Messages {
     this.#join('watcher to the agent host', asked, routes);
   }
 
-  /** The commands of hc that the app runs, such as ['agents', 'connect']. */
+  /** The commands of circus that the app runs, such as ['agents', 'connect']. */
   #linkCommands() {
     const cli = this.#core.id + '/' + HC_FILE;
     if (!this.#graph.files.has(cli)) return;
@@ -142,7 +142,7 @@ export class Messages {
         if (!/^[a-z]+$/.test(first ?? '')) return;
         const own = `${this.#core.id}/crates/herdr-core/src/cli/${first}.rs`, extension = `${this.#app.id}/src/built-in/${first}/core.ts`;
         const to = [extension, own].find(id => this.#graph.files.has(id)) ?? (new RegExp(`^\\s+${first[0].toUpperCase()}${first.slice(1)}\\b`, 'm').test(this.#core.read(HC_FILE)) ? cli : undefined);
-        const name = ['hc', first, /^[a-z-]+$/.test(second ?? '') ? second : ''].join(' ').trim();
+        const name = ['circus', first, /^[a-z-]+$/.test(second ?? '') ? second : ''].join(' ').trim();
         if (to) this.#graph.link(this.#placeOf(path, node.start), to, 'command', name, this.#lineOf(path, node.start));
       });
     }
